@@ -1,0 +1,110 @@
+name: Livraison
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à déployer en production (ex. 1.0.0)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Construire et publier l'image
+    if: github.event_name != 'workflow_dispatch'   # ajouté : pas de build sur le bouton
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nom de l'image en minuscules
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pretmatos-api" >> $GITHUB_ENV
+      - name: Calculer les étiquettes
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha
+      - name: Construire sans publier
+        uses: docker/build-push-action@v6
+        with:
+          context: ./api
+          load: true
+          tags: ${{ env.IMAGE }}:scan
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+      - name: Scanner avec Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.IMAGE }}:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Se connecter à GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publier
+        uses: docker/build-push-action@v6
+        with:
+          context: ./api
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+
+  staging:
+    name: Déployer en staging
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    environment: staging
+    concurrency: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Déployer
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          export REPO=${GITHUB_REPOSITORY,,}
+          export IMAGE_TAG=sha-${GITHUB_SHA::7}
+          export HOST_PORT=8090
+          docker compose -p pretmatos-staging -f docker-compose.deploy.yml up -d --wait
+      - name: Vérifier la version
+        run: curl -fs --retry 10 --retry-connrefused --retry-delay 3 http://localhost:8090/api/health | grep "sha-${GITHUB_SHA::7}"
+      - name: Supprimer les images de plus de 72 heures
+        if: always()
+        run: docker image prune -af --filter "until=72h"
+
+  production:
+    name: Déployer en production
+    needs: image
+    if: ${{ !failure() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    runs-on: self-hosted
+    environment: production
+    concurrency: production
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Déployer
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          export REPO=${GITHUB_REPOSITORY,,}
+          export IMAGE_TAG=${VERSION#v}
+          export HOST_PORT=8091
+          docker compose -p pretmatos-prod -f docker-compose.deploy.yml up -d --wait
+      - name: Vérifier la version
+        run: curl -fs --retry 10 --retry-connrefused --retry-delay 3 http://localhost:8091/api/health | grep "\"version\":\"${VERSION#v}\""
+      - name: Supprimer les images de plus de 72 heures
+        if: always()
+        run: docker image prune -af --filter "until=72h"
