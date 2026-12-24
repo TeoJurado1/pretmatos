@@ -5,7 +5,7 @@ import { createApp } from '../../src/app.js';
 // Un faux dépôt de données en mémoire : les routes sont testées sans base MySQL.
 function fauxRepo() {
   const materiels = [
-    { id: 1, nom: 'Portable Dell n°1', categorie: 'ordinateur' },
+    { id: 2, nom: 'Portable Dell n°1', categorie: 'ordinateur' },
     { id: 2, nom: 'Câble HDMI', categorie: 'câble' },
   ];
   const prets = [];
