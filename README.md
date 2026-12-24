@@ -42,10 +42,9 @@ DB_PORT=3307 DB_USER=pretmatos DB_PASSWORD=Pr3tM@tos-dev DB_NAME=pretmatos npm r
 
 ```powershell
 # PowerShell
-$env:DB_PORT="3307"; $env:DB_USER="pretmatos"; $env:DB_PASSWORD="Pr3tM@tos-dev"; $env:DB_NAME="pretmatos"
+$env:DB_PORT="3307"; $env:DB_USER="pretmatos"; $env:DB_PASSWORD="<mot_de_passe>"; $env:DB_NAME="pretmatos"
 npm run test:integration
 ```
-
 Attention : les tests d'intégration vident la table des prêts.
 
 ## L'API
