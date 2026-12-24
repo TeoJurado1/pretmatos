@@ -13,7 +13,7 @@ jobs:
     name: Lint et tests unitaires
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -44,7 +44,7 @@ jobs:
       DB_PASSWORD: ci_password
       DB_NAME: app_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: mysql -h 127.0.0.1 -P 3306 -u root -p"$DB_PASSWORD" app_test < db/schema.sql
       - uses: actions/setup-node@v4
         with:
